@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Trading Tycoon — Ultimate Full</title>
+<meta name="description" content="Full Trading / Tycoon Business Sim — multiplayer (local), NPCs, supply/demand, charts, missions, prestige, save/load, mobile-friendly."/>
+<style>
+  :root{
+    --bg:#071025; --card:#0c1630; --muted:#9fb2c6; --accent:#20c997; --danger:#ff6b6b;
+    --glass: rgba(255,255,255,0.03);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%; margin:0; background:
+    radial-gradient(1200px 400px at 10% 10%, rgba(32,201,151,0.03), transparent 8%),
+    linear-gradient(180deg,#041024 0%, #071025 100%); color:#e7f1f7; -webkit-font-smoothing:antialiased}
+  .app{max-width:1200px;margin:18px auto;padding:12px;display:grid;grid-template-columns:320px 1fr;gap:12px;}
+  header{grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:8px}
+  h1{font-size:18px; margin:0}
+  .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.03)}
+  .market-list{max-height:64vh; overflow:auto; display:flex; flex-direction:column; gap:10px; padding-right:6px}
+  .item-row{display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; transition: transform .12s, background .12s;}
+  .item-row:hover{transform:translateY(-4px); background:linear-gradient(90deg, rgba(255,255,255,0.015), transparent)}
+  .item-img{width:56px; height:56px; border-radius:8px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-weight:700}
+  .item-meta{flex:1}
+  .price{min-width:100px; text-align:right; font-weight:700}
+  .owned{min-width:78px; text-align:center; color:var(--muted)}
+  .controls{display:flex; gap:6px}
+  button{background:#0b1226;color:#e6f0f6;border:1px solid rgba(255,255,255,0.04); padding:8px 10px; border-radius:8px; cursor:pointer}
+  button.secondary{background:transparent}
+  .stat{background:var(--glass); padding:8px 10px; border-radius:10px; font-size:14px; color:var(--muted)}
+  .muted{color:var(--muted); font-size:13px}
+  .log{height:150px; overflow:auto; padding:8px; border-radius:8px; font-size:13px; color:var(--muted); background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005))}
+  .ticker{height:36px; border-radius:8px; overflow:hidden; background:#071829; display:flex; align-items:center; padding-left:12px; border:1px solid rgba(255,255,255,0.02)}
+  .ticker .text{white-space:nowrap; display:inline-block; animation: ticker 18s linear infinite}
+  @keyframes ticker{0%{transform:translateX(100%)}100%{transform:translateX(-200%)}}
+  .graph{width:220px; height:72px; background:rgba(255,255,255,0.02); border-radius:8px; flex-shrink:0}
+  .modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(2,6,23,0.6); z-index:80}
+  .modal.show{display:flex}
+  .chart-full{width:92vw; max-width:1100px; height:72vh; background:linear-gradient(180deg,#071728,#07102a); border-radius:12px; padding:12px; box-shadow:0 10px 40px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.03)}
+  .mobile-hide{display:block}
+  .story{background:linear-gradient(90deg, rgba(32,201,151,0.06), transparent); padding:10px; border-radius:8px}
+  .npc{font-size:13px; color:var(--muted)}
+  .flex{display:flex; gap:8px; align-items:center}
+  .small{font-size:13px; padding:6px 8px}
+  .room{display:flex; gap:6px; align-items:center}
+  .badge{background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:8px; font-size:13px}
+  @media (max-width:980px){ .app{grid-template-columns:1fr; padding:8px} .mobile-hide{display:none} .chart-full{width:98vw; height:68vh} .market-list{max-height:48vh} .graph{display:none} }
+  /* touch friendly controls */
+  button, input, select {touch-action:manipulation}
+  input[type=range]{width:100%}
+  .muted-small{color:var(--muted); font-size:12px}
+</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <h1>Trading Tycoon — Ultimate</h1>
+      <div class="flex" style="align-items:center">
+        <div class="stat">Cash: <span id="cash">₹ 0</span></div>
+        <div class="stat">Net Worth: <span id="netWorth">₹ 0</span></div>
+        <div class="stat">Day: <span id="day">0</span></div>
+        <div style="width:10px"></div>
+        <button id="toggleAuto" class="secondary small">Start</button>
+        <select id="speed" class="small" title="Tick speed">
+          <option value="1500">1.5s</option><option value="1000">1s</option><option value="500">0.5s</option><option value="3000">3s</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- left column -->
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+        <div>
+          <div class="muted">Market</div>
+          <div style="font-weight:700">Commodities</div>
+        </div>
+        <div style="width:60%">
+          <div class="muted">Market volatility</div>
+          <input id="volRange" type="range" min="0" max="10" value="3">
+        </div>
+      </div>
+
+      <div class="ticker" style="margin-bottom:10px"><div class="text" id="tickerText">Welcome to the market.</div></div>
+
+      <div class="market-list" id="marketList"></div>
+
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03); margin:12px 0">
+
+      <div class="muted">NPC Traders</div>
+      <div id="npcList" style="display:flex; flex-direction:column; gap:8px; margin-top:8px"></div>
+
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03); margin:12px 0">
+      <div class="muted">Multiplayer Room</div>
+      <div class="room" style="margin-top:6px">
+        <input id="roomId" class="small" placeholder="room id (optional)"/>
+        <button id="createRoom" class="small">Create</button>
+        <button id="joinRoom" class="small">Join</button>
+      </div>
+
+      <div style="margin-top:10px" class="muted">Event Log</div>
+      <div class="log" id="log"></div>
+    </div>
+
+    <!-- right column -->
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div class="muted">Player</div>
+          <div style="font-weight:700">Your Business</div>
+        </div>
+        <div class="muted">Prestige: x<span id="prestige">1</span></div>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-top:8px;">
+        <div style="flex:1;">
+          <div class="muted">Cashflow</div>
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <div class="stat">Income: <span id="income">₹ 0</span></div>
+            <div class="stat">Expenses: <span id="expenses">₹ 0</span></div>
+            <div class="stat">Profit: <span id="profit">₹ 0</span></div>
+          </div>
+        </div>
+        <div style="width:220px">
+          <div class="muted">Inventory</div>
+          <div class="stat">Capacity: <span id="capacity">0</span></div>
+          <div class="stat">Used: <span id="used">0</span></div>
+        </div>
+      </div>
+
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03); margin:12px 0">
+
+      <div class="muted">Upgrades</div>
+      <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap">
+        <button id="buyStorage" class="small">Buy Storage</button>
+        <button id="buyScanner" class="small">Buy Scanner</button>
+        <button id="buyAuto" class="small">Buy AutoTrader</button>
+        <button id="openChart" class="small">Open Full Chart</button>
+      </div>
+
+      <div id="prediction" style="margin-top:12px; display:none; padding:8px; border-radius:8px; background:rgba(255,255,255,0.01)"></div>
+
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03); margin:12px 0">
+
+      <div class="muted">Story Mode</div>
+      <div id="storyBox" class="story" style="margin-top:8px"></div>
+
+      <div style="margin-top:12px">
+        <div class="muted">Manual Trade</div>
+        <div style="display:flex; gap:6px; margin-top:6px">
+          <select id="tradeSelect" class="small"></select>
+          <input id="tradeQty" class="small" type="number" min="1" value="1" style="width:72px"/>
+          <button id="buyBtn" class="small">Buy</button>
+          <button id="sellBtn" class="small">Sell</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="muted">Story Missions</div>
+      <div id="missions" style="margin-top:8px"></div>
+
+    </div>
+
+    <div style="grid-column:1/-1; display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:8px">
+      <div class="muted">Tip: tap item to open full-screen chart. NPCs trade every tick. Prestige gives permanent multiplier.</div>
+      <div>
+        <button id="tickBtn">Tick</button>
+        <button id="resetBtn" class="secondary">Reset</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Full screen modal chart -->
+  <div id="modal" class="modal" role="dialog" aria-hidden="true">
+    <div class="chart-full panel" id="chartFull">
+      <div style="display:flex; justify-content:space-between; align-items:center">
+        <div style="font-weight:700" id="chartTitle">Chart</div>
+        <div>
+          <button id="closeChart">Close</button>
+          <button id="zoomIn">Zoom In</button>
+          <button id="zoomOut">Zoom Out</button>
+        </div>
+      </div>
+      <canvas id="fullCanvas" style="width:100%; height:calc(100% - 56px); margin-top:8px; border-radius:8px; background:linear-gradient(180deg,#071728,#07102a)"></canvas>
+    </div>
+  </div>
+
+<script>
+/* =========================
+   Utilities
+   ========================= */
+function fmt(n){ return '₹ ' + Math.round(n).toLocaleString(); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function now(){ return new Date().toLocaleTimeString(); }
+
+/* =========================
+   Default Game State
+   ========================= */
+const DEFAULT = {
+  cash: 15000,
+  tick: 0,
+  prestige: 1,
+  settings: { volatility:3, interval:1500 },
+  upgrades: { storage:0, scanner:0, autotrader:0 },
+  storageBase: 100,
+  items: [
+    { id:'gold', name:'Gold', base:120, price:120, qty:0, color:'#f6c85f', history:[] },
+    { id:'oil', name:'Oil', base:78, price:78, qty:0, color:'#6b4c3b', history:[] },
+    { id:'elect', name:'Electronics', base:210, price:210, qty:0, color:'#5fb4ff', history:[] },
+    { id:'steel', name:'Steel', base:55, price:55, qty:0, color:'#9aa0a6', history:[] },
+    { id:'wheat', name:'Wheat', base:22, price:22, qty:0, color:'#d4b483', history:[] },
+    { id:'diamond', name:'Diamonds', base:520, price:520, qty:0, color:'#b6f0ff', history:[] },
+    { id:'copper', name:'Copper', base:40, price:40, qty:0, color:'#c9733a', history:[] },
+    { id:'gas', name:'Natural Gas', base:60, price:60, qty:0, color:'#7bd389', history:[] },
+    { id:'coffee', name:'Coffee Beans', base:25, price:25, qty:0, color:'#6c4f3a', history:[] },
+    { id:'silver', name:'Silver', base:75, price:75, qty:0, color:'#cbd5e1', history:[] },
+  ],
+  npcs: [
+    { id:'npc_fast', name:'Ava (Aggressive)', cash:10000, strategy:'momentum' },
+    { id:'npc_slow', name:'Boris (Conservative)', cash:16000, strategy:'value' },
+    { id:'npc_bal', name:'Cleo (Balanced)', cash:12000, strategy:'mixed' },
+  ],
+  missions: [],
+  logs: [],
+  room: null,
+  events: []
+};
+
+/* =========================
+   Load / Save
+   ========================= */
+let state = loadState() || JSON.parse(JSON.stringify(DEFAULT));
+
+function saveState(){
+  try{
+    localStorage.setItem('tycoon_full_v1', JSON.stringify(state));
+  } catch(e){ console.warn('save failed', e); }
+}
+function loadState(){
+  try{
+    const s = localStorage.getItem('tycoon_full_v1');
+    if(s) return JSON.parse(s);
+  } catch(e){}
+  return null;
+}
+function resetState(){
+  if(!confirm('Reset game and lose progress?')) return;
+  state = JSON.parse(JSON.stringify(DEFAULT));
+  state.logs = [];
+  state.events = [];
+  log('Game reset.');
+  saveState();
+  renderAll();
+}
+
+/* =========================
+   Helpers & UI refs
+   ========================= */
+const dom = {
+  cash: document.getElementById('cash'),
+  netWorth: document.getElementById('netWorth'),
+  day: document.getElementById('day'),
+  marketList: document.getElementById('marketList'),
+  log: document.getElementById('log'),
+  volRange: document.getElementById('volRange'),
+  tickerText: document.getElementById('tickerText'),
+  npcList: document.getElementById('npcList'),
+  buyStorage: document.getElementById('buyStorage'),
+  buyScanner: document.getElementById('buyScanner'),
+  buyAuto: document.getElementById('buyAuto'),
+  tradeSelect: document.getElementById('tradeSelect'),
+  tradeQty: document.getElementById('tradeQty'),
+  buyBtn: document.getElementById('buyBtn'),
+  sellBtn: document.getElementById('sellBtn'),
+  prediction: document.getElementById('prediction'),
+  prestige: document.getElementById('prestige'),
+  income: document.getElementById('income'),
+  expenses: document.getElementById('expenses'),
+  profit: document.getElementById('profit'),
+  capacity: document.getElementById('capacity'),
+  used: document.getElementById('used'),
+  missions: document.getElementById('missions'),
+  storyBox: document.getElementById('storyBox'),
+  toggleAuto: document.getElementById('toggleAuto'),
+  speed: document.getElementById('speed'),
+  tickBtn: document.getElementById('tickBtn'),
+  resetBtn: document.getElementById('resetBtn'),
+  openChart: document.getElementById('openChart'),
+  modal: document.getElementById('modal'),
+  chartTitle: document.getElementById('chartTitle'),
+  fullCanvas: document.getElementById('fullCanvas'),
+  closeChart: document.getElementById('closeChart'),
+  zoomIn: document.getElementById('zoomIn'),
+  zoomOut: document.getElementById('zoomOut'),
+  roomId: document.getElementById('roomId'),
+  createRoom: document.getElementById('createRoom'),
+  joinRoom: document.getElementById('joinRoom'),
+  tradeSelectEl: document.getElementById('tradeSelect'),
+};
+
+/* =========================
+   Game Mechanics
+   ========================= */
+function log(msg){
+  const entry = { t: now(), msg };
+  state.logs.push(entry);
+  // keep last 300
+  if(state.logs.length > 300) state.logs = state.logs.slice(-300);
+  renderLog();
+}
+function renderLog(){
+  dom.log.innerHTML = state.logs.slice(-80).map(l=>`<div><small class="muted-small">[${l.t}]</small> ${escapeHtml(l.msg)}</div>`).join('');
+  dom.log.scrollTop = dom.log.scrollHeight;
+}
+function escapeHtml(s){ return (s+'').replace(/[&<>"]/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* Inventory helpers */
+function capacity(){
+  return DEFAULT.storageBase + state.upgrades.storage * 100;
+}
+function usedCapacity(){
+  return state.items.reduce((s,it)=>s + (it.qty||0), 0);
+}
+
+/* Price model: base + supply/demand + volatility + events + NPC/player impact */
+function computePriceFor(item){
+  // base anchoring
+  let p = item.base;
+
+  // supply-demand: if lots of inventory globally -> price down
+  const totalHeld = item.qty + totalNPCHoldings(item.id);
+  const demandFactor = 1 + (Math.random()*0.08 - 0.04); // small noise
+
+  // inverse relationship: more held -> lower price relative to base
+  const holdingPressure = 1 - Math.min(0.6, (totalHeld / (10 + capacity()/10)) * 0.08);
+
+  // global events multiplier
+  let eventMul = 1;
+  state.events.forEach(ev=>{
+    if(ev.item === item.id){
+      eventMul *= ev.multiplier;
+    }
+  });
+
+  // volatility influence
+  const vol = Number(state.settings?.volatility ?? 3);
+  const noise = (Math.random()*2 -1) * (vol/10) * item.base * 0.12;
+
+  // final
+  p = p * holdingPressure * demandFactor * eventMul + noise;
+
+  // clamp
+  const min = Math.max(1, item.base * 0.25);
+  const max = item.base * 6;
+  p = clamp(Math.round(p*100)/100, min, max);
+
+  return p;
+}
+
+/* total NPC holdings for item id */
+function totalNPCHoldings(itemId){
+  return state.npcs.reduce((s,n)=> s + ((n.holdings && n.holdings[itemId]) || 0), 0);
+}
+
+/* Tick: advance market, NPCs trade, events expire */
+function tick(){
+  state.tick++;
+  dom.day.textContent = state.tick;
+
+  // maybe spawn random event
+  if(Math.random() < 0.13){
+    spawnEvent();
+  }
+
+  // update prices
+  state.items.forEach(it=>{
+    it.price = computePriceFor(it);
+    // push history
+    it.history = it.history || [];
+    it.history.push(it.price);
+    if(it.history.length > 200) it.history.shift();
+  });
+
+  // NPCs act
+  state.npcs.forEach(npc => npcAct(npc));
+
+  // autotrader (player upgrade)
+  if(state.upgrades.autotrader > 0){
+    runAutoTrader();
+  }
+
+  // cleanup expired events
+  cleanupEvents();
+
+  computeFinance();
+  renderAll();
+  broadcastState();
+  saveState();
+}
+
+/* Random Market Events */
+const EVENT_TYPES = [
+  { id:'boom', name:'Boom', multiplier:1.35, text:'demand surge' },
+  { id:'crash', name:'Crash', multiplier:0.65, text:'supply shock' },
+  { id:'tax', name:'Tax', multiplier:0.9, text:'policy change' },
+  { id:'discover', name:'Discovery', multiplier:0.7, text:'supply innovation' },
+];
+
+function spawnEvent(){
+  const item = pick(state.items);
+  const ev = pick(EVENT_TYPES);
+  const duration = Math.floor(Math.random()*5 + 3); // ticks
+  state.events.push({ id: 'E' + Date.now() + Math.random().toString(16).slice(2), item: item.id, type: ev.id, multiplier: ev.multiplier, expires: state.tick + duration, text: `${item.name} ${ev.text}` });
+  log(`Market Event: ${item.name} - ${ev.name} (${ev.text}) for ${duration} ticks.`);
+}
+
+/* remove expired events */
+function cleanupEvents(){
+  state.events = state.events.filter(ev=>{
+    if(ev.expires <= state.tick){
+      log(`Event ended: ${ev.item} (${ev.type})`);
+      return false;
+    }
+    return true;
+  });
+}
+
+/* NPC behavior */
+function npcAct(npc){
+  // initialize holdings
+  npc.holdings = npc.holdings || {};
+  state.items.forEach(it => npc.holdings[it.id] = npc.holdings[it.id] || 0);
+
+  // choose strategy
+  if(npc.strategy === 'momentum'){
+    // buy items that increased recently, sell losers
+    state.items.forEach(it=>{
+      const h = it.history || [];
+      const change = (h.length > 1) ? (h[h.length-1] - h[Math.max(0,h.length-2)]) : 0;
+      if(change > it.base * 0.02 && npc.cash > it.price * 1){
+        const qty = Math.max(1, Math.floor((npc.cash * 0.02) / it.price));
+        npcBuy(npc, it, qty);
+      } else if(change < -it.base * 0.02 && npc.holdings[it.id] > 0){
+        const qty = Math.max(1, Math.floor(npc.holdings[it.id] * 0.4));
+        npcSell(npc, it, qty);
+      }
+    });
+  } else if(npc.strategy === 'value'){
+    // buy undervalued (price < base*0.9), sell high
+    state.items.forEach(it=>{
+      if(it.price < it.base * 0.92 && npc.cash > it.price){
+        const qty = Math.max(1, Math.floor((npc.cash * 0.03) / it.price));
+        npcBuy(npc, it, qty);
+      } else if(it.price > it.base * 1.12 && npc.holdings[it.id] > 0){
+        const qty = Math.max(1, Math.floor(npc.holdings[it.id] * 0.5));
+        npcSell(npc, it, qty);
+      }
+    });
+  } else {
+    // mixed
+    if(Math.random() < 0.4){
+      const it = pick(state.items);
+      if(npc.cash > it.price){
+        npcBuy(npc, it, 1);
+      }
+    } else {
+      const it = pick(state.items);
+      if(npc.holdings[it.id] > 0 && Math.random() < 0.4) npcSell(npc, it, 1);
+    }
+  }
+}
+
+/* NPC buy/sell */
+function npcBuy(npc, item, qty){
+  qty = Math.max(1, Math.floor(qty));
+  if(npc.cash < item.price * qty) return;
+  npc.cash -= item.price * qty;
+  npc.holdings[item.id] = (npc.holdings[item.id]||0) + qty;
+  // NPC volume impacts price indirectly via computePriceFor (holding pressure)
+}
+
+function npcSell(npc, item, qty){
+  qty = Math.max(1, Math.floor(qty));
+  if((npc.holdings[item.id]||0) < qty) qty = npc.holdings[item.id]||0;
+  if(qty <= 0) return;
+  npc.holdings[item.id] -= qty;
+  npc.cash += item.price * qty;
+}
+
+/* Player trade */
+function buy(itemId, qty){
+  qty = Math.max(1, Math.floor(qty));
+  const item = state.items.find(i=>i.id===itemId);
+  if(!item) return;
+  const cost = item.price * qty * state.prestige;
+  if(cost > state.cash){ alert('Not enough cash'); return; }
+  if(usedCapacity() + qty > capacity()){ alert('Not enough storage capacity'); return; }
+  state.cash -= cost;
+  item.qty += qty;
+  state.income = (state.income || 0);
+  state.expenses = (state.expenses || 0);
+  state.expenses += cost;
+  log(`Bought ${qty} × ${item.name} for ${fmt(cost)}.`);
+  computeFinance();
+  renderAll();
+  saveState();
+  broadcastState();
+}
+function sell(itemId, qty){
+  qty = Math.max(1, Math.floor(qty));
+  const item = state.items.find(i=>i.id===itemId);
+  if(!item) return;
+  if(item.qty < qty){ alert('Not enough stock'); return; }
+  const revenue = item.price * qty * state.prestige;
+  state.cash += revenue;
+  item.qty -= qty;
+  state.income += revenue;
+  log(`Sold ${qty} × ${item.name} for ${fmt(revenue)}.`);
+  computeFinance();
+  renderAll();
+  saveState();
+  broadcastState();
+}
+
+/* Auto-trader simple */
+function runAutoTrader(){
+  // small percent of cash used to buy dips and sell spikes
+  state.items.forEach(it=>{
+    const base = it.base;
+    if(it.price < base * 0.9 && state.cash > it.price * 2){
+      // buy small amount
+      const qty = Math.max(1, Math.floor((state.cash * 0.01) / it.price));
+      buy(it.id, qty);
+    } else if(it.price > base * 1.15 && it.qty > 0){
+      const qty = Math.max(1, Math.floor(it.qty * 0.4));
+      sell(it.id, qty);
+    }
+  });
+}
+
+/* Compute finances and UI numbers */
+function computeFinance(){
+  const invValue = state.items.reduce((s,i)=>s + i.qty * i.price, 0);
+  const net = state.cash + invValue + state.npcs.reduce((s,n)=>s + (n.cash || 0) + (Object.values(n.holdings||{}).reduce((a,b)=>a+b,0)),0);
+  dom.cash.textContent = fmt(state.cash);
+  dom.netWorth.textContent = fmt(state.cash + invValue);
+  dom.prestige.textContent = state.prestige;
+  dom.income.textContent = fmt(state.income || 0);
+  dom.expenses.textContent = fmt(state.expenses || 0);
+  dom.profit.textContent = fmt((state.income||0) - (state.expenses||0));
+  dom.capacity.textContent = capacity();
+  dom.used.textContent = usedCapacity();
+}
+
+/* =========================
+   UI Rendering
+   ========================= */
+function renderMarket(){
+  dom.marketList.innerHTML = '';
+  state.items.forEach((it, idx)=>{
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.innerHTML = `
+      <div class="item-img" style="background:${it.color}; color:#021; font-weight:700">${svgFor(it.id)}</div>
+      <div class="item-meta">
+        <div style="font-weight:700">${it.name}</div>
+        <div class="muted-small">Base ${fmt(it.base)} • Last ${it.history && it.history.length ? fmt(it.history[it.history.length-1]) : fmt(it.price)}</div>
+      </div>
+      <div class="graph" id="g${it.id}"></div>
+      <div class="price">${fmt(it.price)}</div>
+      <div class="owned">You: ${it.qty}</div>
+      <div class="controls">
+        <button class="small" data-buy="${it.id}">Buy ×1</button>
+        <button class="small secondary" data-sell="${it.id}">Sell ×1</button>
+        <button class="small secondary" data-chart="${it.id}">Chart</button>
+      </div>
+    `;
+    dom.marketList.appendChild(row);
+
+    // draw tiny sparkline
+    const canvas = document.createElement('canvas');
+    canvas.width = 220; canvas.height = 72;
+    const g = row.querySelector('#g' + it.id);
+    g.appendChild(canvas);
+    drawMiniChart(canvas, it);
+
+    // attach handlers
+    row.querySelector('[data-buy]').addEventListener('click', ()=> buy(it.id,1));
+    row.querySelector('[data-sell]').addEventListener('click', ()=> { if(it.qty>0) sell(it.id,1); else alert('No stock'); });
+    row.querySelector('[data-chart]').addEventListener('click', ()=> openFullChart(it.id));
+    // tapable image opens chart too
+    row.querySelector('.item-img').addEventListener('click', ()=> openFullChart(it.id));
+  });
+}
+
+/* draw mini sparkline chart */
+function drawMiniChart(canvas, item){
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const hist = (item.history || []).slice(-40);
+  if(hist.length < 2){
+    // flatline
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    return;
+  }
+  const max = Math.max(...hist), min = Math.min(...hist);
+  ctx.beginPath();
+  hist.forEach((p,i)=>{
+    const x = i * (canvas.width / (hist.length-1));
+    const y = canvas.height - ((p - min) / (max - min || 1)) * canvas.height;
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle = item.color || '#fff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+/* NPC UI */
+function renderNPCs(){
+  dom.npcList.innerHTML = '';
+  state.npcs.forEach(npc=>{
+    const div = document.createElement('div');
+    div.className = 'npc badge';
+    div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center">
+      <div><strong>${npc.name}</strong> <span class="muted-small">(${npc.strategy})</span></div>
+      <div class="muted-small">Cash: ${fmt(npc.cash)}</div>
+    </div>`;
+    dom.npcList.appendChild(div);
+  });
+}
+
+/* Missions & story */
+const STORY = [
+  { id:'m1', text:'Tutorial: Make ₹5,000 profit', targetProfit:5000, reward:1000, progress:0, complete:false },
+  { id:'m2', text:'Expand: Reach ₹50,000 net worth', targetNet:50000, reward:5000, progress:0, complete:false },
+  { id:'m3', text:'Prestige Ready: Reach ₹200,000 net worth', targetNet:200000, reward:0, complete:false },
+];
+function renderStory(){
+  dom.storyBox.innerHTML = `<div style="font-weight:700">Chapter 1</div><div class="muted-small" style="margin-top:6px">Complete missions for rewards and unlocks.</div>`;
+  renderMissions();
+}
+function renderMissions(){
+  dom.missions.innerHTML = '';
+  STORY.forEach(m=>{
+    const div = document.createElement('div');
+    div.className = 'badge';
+    div.style.marginBottom = '6px';
+    const net = Number(dom.netWorth.textContent.replace(/[^0-9]/g,'')) || 0;
+    const profit = (state.income || 0) - (state.expenses || 0);
+    let ok = false;
+    if(m.targetProfit && profit >= m.targetProfit) ok = true;
+    if(m.targetNet && net >= m.targetNet) ok = true;
+    if(m.complete) ok = true;
+    div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center">
+      <div style="flex:1">${m.text}<div class="muted-small">${m.complete ? 'Completed' : 'In Progress'}</div></div>
+      <div style="text-align:right">
+        <div>${m.reward ? fmt(m.reward) : ''}</div>
+        <div style="margin-top:6px">
+          <button class="small" ${m.complete ? 'disabled' : ''} data-claim="${m.id}">${m.complete ? 'Done' : 'Claim'}</button>
+        </div>
+      </div>
+    </div>`;
+    dom.missions.appendChild(div);
+    if(!m.complete){
+      div.querySelector('[data-claim]').addEventListener('click', ()=>{
+        // check conditions
+        const profit = (state.income || 0) - (state.expenses || 0);
+        const net = state.cash + state.items.reduce((s,it)=>s + it.qty*it.price,0);
+        let can = false;
+        if(m.targetProfit && profit >= m.targetProfit) can = true;
+        if(m.targetNet && net >= m.targetNet) can = true;
+        if(can){
+          state.cash += m.reward;
+          m.complete = true;
+          log(`Mission completed: ${m.text} — reward ${fmt(m.reward)}`);
+          computeFinance();
+          renderMissions();
+          saveState();
+        } else {
+          alert('Mission conditions not met yet.');
+        }
+      });
+    }
+  });
+}
+
+/* =========================
+   Full chart modal (pan & zoom)
+   ========================= */
+let chartState = { itemId: null, zoom:1, offset:0 };
+const fullCtx = dom.fullCanvas.getContext('2d');
+
+function openFullChart(itemId){
+  chartState.itemId = itemId;
+  chartState.zoom = 1;
+  chartState.offset = 0;
+  dom.chartTitle.textContent = state.items.find(i=>i.id===itemId).name + ' — Full Chart';
+  dom.modal.classList.add('show');
+  dom.modal.setAttribute('aria-hidden','false');
+  drawFullChart();
+}
+function closeChart(){ dom.modal.classList.remove('show'); dom.modal.setAttribute('aria-hidden','true'); }
+
+function drawFullChart(){
+  const canvas = dom.fullCanvas;
+  // resize canvas to displayed size
+  canvas.width = canvas.clientWidth;
+  canvas.height = canvas.clientHeight;
+  const ctx = fullCtx;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const it = state.items.find(i=>i.id===chartState.itemId);
+  if(!it || !it.history || it.history.length < 2) return;
+  const hist = it.history.slice(-200);
+  const len = hist.length;
+  const view = Math.floor(len / chartState.zoom) || 10;
+  const start = clamp(len - view - Math.floor(chartState.offset), 0, len - 1);
+  const slice = hist.slice(start, start + view);
+  const max = Math.max(...slice), min = Math.min(...slice);
+  // background grid
+  ctx.fillStyle = 'rgba(0,0,0,0.0)';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for(let g=0; g<4; g++){
+    const y = (canvas.height/4) * g;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
+  }
+  // line
+  ctx.beginPath();
+  slice.forEach((p,i)=>{
+    const x = i * (canvas.width / (slice.length-1 || 1));
+    const y = canvas.height - ((p - min) / (max - min || 1)) * canvas.height;
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle = it.color || '#66ccff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // simple tooltip on hover (optional)
+}
+
+/* zoom controls */
+dom.zoomIn.addEventListener('click', ()=> { chartState.zoom = Math.min(8, chartState.zoom * 1.3); drawFullChart(); });
+dom.zoomOut.addEventListener('click', ()=> { chartState.zoom = Math.max(1, chartState.zoom / 1.3); drawFullChart(); });
+dom.closeChart.addEventListener('click', closeChart);
+
+/* allow drag panning on full chart */
+let isDragging=false, lastX=0;
+dom.fullCanvas.addEventListener('pointerdown', e=>{ isDragging=true; lastX=e.clientX; dom.fullCanvas.setPointerCapture(e.pointerId); });
+dom.fullCanvas.addEventListener('pointerup', e=>{ isDragging=false; dom.fullCanvas.releasePointerCapture(e.pointerId); });
+dom.fullCanvas.addEventListener('pointermove', e=>{ if(!isDragging) return; const dx = e.clientX - lastX; lastX = e.clientX; chartState.offset += Math.round(dx / 6); drawFullChart(); });
+
+/* =========================
+   Upgrades UI & actions
+   ========================= */
+dom.buyStorage.addEventListener('click', ()=>{
+  const cost = Math.round(800 * Math.pow(1.7, state.upgrades.storage));
+  if(state.cash < cost) return alert('Not enough cash');
+  state.cash -= cost;
+  state.upgrades.storage++;
+  log(`Storage upgraded to level ${state.upgrades.storage} for ${fmt(cost)}`);
+  computeFinance();
+  renderAll();
+  saveState();
+});
+dom.buyScanner.addEventListener('click', ()=>{
+  const cost = Math.round(1200 * Math.pow(1.6, state.upgrades.scanner));
+  if(state.cash < cost) return alert('Not enough cash');
+  state.cash -= cost;
+  state.upgrades.scanner++;
+  log(`Scanner purchased (level ${state.upgrades.scanner}) for ${fmt(cost)}`);
+  computeFinance();
+  renderAll();
+  saveState();
+});
+dom.buyAuto.addEventListener('click', ()=>{
+  const cost = Math.round(2200 * Math.pow(1.6, state.upgrades.autotrader));
+  if(state.cash < cost) return alert('Not enough cash');
+  state.cash -= cost;
+  state.upgrades.autotrader++;
+  log(`AutoTrader purchased (level ${state.upgrades.autotrader}) for ${fmt(cost)}`);
+  computeFinance();
+  renderAll();
+  saveState();
+});
+
+/* Manual trade controls */
+dom.buyBtn.addEventListener('click', ()=> {
+  const id = dom.tradeSelect.value;
+  const qty = Math.max(1, Number(dom.tradeQty.value) || 1);
+  buy(id, qty);
+});
+dom.sellBtn.addEventListener('click', ()=> {
+  const id = dom.tradeSelect.value;
+  const qty = Math.max(1, Number(dom.tradeQty.value) || 1);
+  sell(id, qty);
+});
+
+/* tick & auto */
+let autoTimer = null;
+dom.toggleAuto.addEventListener('click', ()=> toggleAuto());
+dom.speed.addEventListener('change', ()=> {
+  if(autoTimer){ toggleAuto(false); toggleAuto(true); }
+});
+dom.tickBtn.addEventListener('click', ()=> tick());
+dom.resetBtn.addEventListener('click', ()=> resetState());
+
+function toggleAuto(forceStart){
+  if(autoTimer && forceStart !== true){
+    clearInterval(autoTimer); autoTimer = null; dom.toggleAuto.textContent = 'Start';
+  } else {
+    const ms = Number(dom.speed.value) || state.settings.interval;
+    autoTimer = setInterval(()=> tick(), ms);
+    dom.toggleAuto.textContent = 'Stop';
+  }
+}
+
+/* =========================
+   Events: ticker & news
+   ========================= */
+const NEWS = [
+  "Global demand for Gold increases.",
+  "Oil producers announce a surprise cut.",
+  "Tech giants order more Electronics parts.",
+  "Better harvests reduce Wheat prices.",
+  "Diamond mining slowed due to weather.",
+  "Copper exports hit new highs.",
+  "Natural gas demand rising before winter.",
+  "Coffee bean shortage expected soon.",
+  "Silver shines as markets climb.",
+  "Central bank hints at policy changes."
+];
+function updateTicker(){
+  dom.tickerText.textContent = pick(NEWS) + ' — ' + pick(NEWS);
+}
+
+/* =========================
+   Multiplayer (BroadcastChannel) local tabs
+   ========================= */
+let bc = null;
+if('BroadcastChannel' in window){
+  bc = new BroadcastChannel('tycoon_room_channel_v1');
+  bc.onmessage = (ev)=> {
+    const data = ev.data;
+    // simple sync messages: requestState / updateState
+    if(!data) return;
+    if(data.type === 'requestState' && state.room && data.room === state.room){
+      bc.postMessage({ type:'updateState', room: state.room, state: serializeForBroadcast() });
+    } else if(data.type === 'updateState' && state.room && data.room === state.room){
+      // merge: apply other's cash/items? We'll just show a log and not override player state to avoid conflicts
+      log('Room update received from another tab.');
+    }
+  };
+}
+
+/* create/join room (local only) */
+dom.createRoom.addEventListener('click', ()=>{
+  const id = 'room_' + Math.random().toString(36).slice(2,8);
+  state.room = id;
+  dom.roomId.value = id;
+  log('Created room: ' + id);
+  saveState();
+});
+dom.joinRoom.addEventListener('click', ()=>{
+  const id = dom.roomId.value.trim();
+  if(!id) return alert('Enter room id');
+  state.room = id;
+  // request state from others
+  if(bc) bc.postMessage({ type:'requestState', room: id });
+  log('Joined room: ' + id);
+  saveState();
+});
+
+/* broadcast minimal state (not overriding local) */
+function serializeForBroadcast(){
+  return { cash: state.cash, tick: state.tick, items: state.items.map(i=>({id:i.id, price:i.price, qty:i.qty})) };
+}
+function broadcastState(){
+  if(!bc || !state.room) return;
+  bc.postMessage({ type:'updateState', room: state.room, state: serializeForBroadcast() });
+}
+
+/* =========================
+   Total NPC holdings & initializations
+   ========================= */
+function initNPCs(){
+  state.npcs.forEach(n=>{
+    n.holdings = n.holdings || {};
+    state.items.forEach(it=> n.holdings[it.id] = n.holdings[it.id] || 0);
+  });
+}
+
+/* =========================
+   Events: spawn initial logs, randomize slight history
+   ========================= */
+function initialHistory(){
+  state.items.forEach(it=>{
+    it.history = it.history || [];
+    if(it.history.length < 6){
+      for(let i=0;i<8;i++){
+        it.history.push(Math.round((it.base * (1 + (Math.random()-0.5)*0.08))*100)/100);
+      }
+      it.price = it.history[it.history.length-1];
+    }
+  });
+}
+
+/* =========================
+   Graph draw helpers
+   ========================= */
+function drawAllMiniCharts(){
+  state.items.forEach(it=>{
+    // find canvas inside DOM
+    const canvas = document.querySelector('#g' + it.id + ' canvas');
+    if(canvas) drawMiniChart(canvas, it);
+  });
+}
+
+/* =========================
+   SVG icons (data URIs) — simple placeholders to make images visible offline
+   ========================= */
+function svgFor(id){
+  // small simple emoji-like SVG to represent item
+  const map = {
+    gold: '💰', oil: '🛢️', elect: '💽', steel:'🔩', wheat:'🌾', diamond:'💎', copper:'🧰', gas:'🔥', coffee:'☕', silver:'🥈'
+  };
+  return `<div style="font-size:22px">${map[id]||'●'}</div>`;
+}
+
+/* =========================
+   Render All
+   ========================= */
+function renderAll(){
+  computeFinance();
+  renderMarket();
+  renderNPCs();
+  renderLog();
+  updateTicker();
+  populateTradeSelect();
+  renderStory();
+  drawAllMiniCharts();
+}
+
+/* trade select population */
+function populateTradeSelect(){
+  dom.tradeSelectEl.innerHTML = '';
+  state.items.forEach(it=>{
+    const opt = document.createElement('option');
+    opt.value = it.id; opt.textContent = it.name;
+    dom.tradeSelectEl.appendChild(opt);
+  });
+}
+
+/* =========================
+   Initialization
+   ========================= */
+function startup(){
+  state.settings = state.settings || DEFAULT.settings;
+  state.upgrades = state.upgrades || DEFAULT.upgrades;
+  state.events = state.events || [];
+  state.logs = state.logs || [];
+  state.npcs = state.npcs.length ? state.npcs : JSON.parse(JSON.stringify(DEFAULT.npcs));
+  initialHistory();
+  initNPCs();
+  computeFinance();
+  renderAll();
+  saveState();
+  log('Welcome to Trading Tycoon!');
+  // autosave
+  setInterval(()=> saveState(), 4000);
+  // periodic housekeeping
+  setInterval(()=> { cleanupEvents(); renderAll(); }, 8000);
+}
+
+/* =========================
+   Simple Prestige mechanism (rebirth)
+   ========================= */
+function prestige(){
+  const goal = 200000;
+  const net = state.cash + state.items.reduce((s,i)=>s + i.qty*i.price,0);
+  if(net < goal) return alert(`You need ${fmt(goal)} net worth to prestige.`);
+  state.prestige++;
+  // reset economy but give multiplier
+  state.cash = 10000;
+  state.items.forEach(i=> i.qty = 0);
+  state.upgrades = { storage:0, scanner:0, autotrader:0 };
+  log('Prestiged! Multiplier is now x' + state.prestige);
+  saveState();
+  renderAll();
+}
+
+/* =========================
+   Event bindings for other controls
+   ========================= */
+dom.volRange.addEventListener('input', (e)=> { state.settings.volatility = Number(e.target.value); saveState(); });
+dom.openChart.addEventListener('click', ()=> {
+  // open first item chart if none selected
+  openFullChart(state.items[0].id);
+});
+dom.createRoom.addEventListener('click', ()=> { /* handled above */});
+dom.joinRoom.addEventListener('click', ()=> { /* handled above */});
+
+/* manual save/load via browser console available */
+window.__TYCOON = { state, saveState, loadState, tick, buy, sell, resetState, prestige };
+
+/* =========================
+   Start
+   ========================= */
+startup();
+
+/* =========================
+   Expose UI actions to buttons left out earlier
+   ========================= */
+document.getElementById('tickBtn').addEventListener('click', ()=> tick());
+document.getElementById('toggleAuto').addEventListener('click', ()=> {
+  if(autoTimer){ toggleAuto(false); } else { toggleAuto(true); }
+});
+function toggleAuto(force){
+  if(autoTimer && force !== true){ clearInterval(autoTimer); autoTimer = null; dom.toggleAuto.textContent='Start'; return; }
+  const ms = Number(dom.speed.value) || state.settings.interval;
+  autoTimer = setInterval(()=> tick(), ms);
+  dom.toggleAuto.textContent='Stop';
+}
+
+/* quick compute & render loop to keep charts updated */
+setInterval(()=> {
+  drawAllMiniCharts();
+  computeFinance();
+}, 1000);
+
+</script>
+</body>
+</html>
